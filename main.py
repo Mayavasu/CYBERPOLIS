@@ -1,0 +1,469 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from nicegui import app, ui
+
+from districts import DISTRICTS, STAT_LABELS, STATS, get_district
+from state import (
+    PASSWORD_REQUIREMENTS,
+    apply_choice,
+    approve_citizen,
+    ensure_state,
+    get_choice,
+    is_admin,
+    is_logged_in,
+    login_admin,
+    login_citizen,
+    logout_admin,
+    mark_notifications_read,
+    password_checklist,
+    pending_citizens,
+    reject_citizen,
+    signup_citizen,
+    unread_admin_notifications,
+    visited_count,
+)
+from theme import THEME_CSS
+
+STATIC_DIR = Path(__file__).parent / "static"
+FAVICON_PATH = STATIC_DIR / "favicon.ico"
+
+app.add_static_files("/static", STATIC_DIR)
+
+
+def apply_theme() -> None:
+    ui.add_head_html(f"<style>{THEME_CSS}</style>")
+    ui.add_head_html(
+        '<link rel="icon" href="/static/favicon.ico?v=2" sizes="any" />'
+        '<link rel="icon" type="image/png" href="/static/favicon-32.png?v=2" sizes="32x32" />'
+        '<link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=2" />'
+    )
+    ui.query("body").classes("cp-body")
+    ui.colors(
+        primary="#2ec5ff",
+        secondary="#f0a14a",
+        accent="#f0a14a",
+        dark="#0a1018",
+        positive="#2ec5ff",
+        negative="#ef4444",
+        info="#8a9bb0",
+        warning="#f0a14a",
+    )
+
+
+def render_stats() -> None:
+    state = ensure_state()
+    with ui.element("div").classes("cp-stats"):
+        for key in STATS:
+            with ui.element("span"):
+                ui.label(STAT_LABELS[key]).classes("cp-stat-label")
+                ui.label(str(state["stats"].get(key, 0))).classes("cp-stat-value")
+
+
+@ui.page("/")
+def home_page() -> None:
+    apply_theme()
+    with ui.element("main").classes("cp-shell cp-hero"):
+        ui.element("div").classes("cp-hero-photo")
+        ui.element("div").classes("cp-hero-veil")
+        with ui.element("div").classes("cp-hero-content"):
+            ui.label("Digital Micronation").classes("cp-eyebrow")
+            ui.image("/static/wordmark.png?v=3").classes("cp-wordmark").props(
+                'alt="CYBERPOLIS — Where Every Choice Builds Tomorrow"'
+            )
+            with ui.element("div").classes("cp-cta-row"):
+                ui.link("Join CYBERPOLIS", "/signup").classes("cp-btn-amber")
+                ui.label("or").classes("cp-cta-or")
+                ui.link("Log in", "/login").classes("cp-btn-ghost")
+
+
+@ui.page("/login")
+def login_page() -> None:
+    apply_theme()
+    if is_logged_in():
+        ui.navigate.to("/city")
+        return
+
+    with ui.element("main").classes("cp-shell cp-auth"):
+        ui.element("div").classes("cp-auth-photo")
+        ui.element("div").classes("cp-auth-veil")
+        with ui.element("div").classes("cp-auth-panel"):
+            ui.link("← Back", "/").classes("cp-auth-back")
+            ui.label("Citizen access").classes("cp-kicker")
+            ui.label("Log in").classes("cp-auth-title")
+            ui.label("Return to the city you are already building.").classes("cp-auth-sub")
+
+            username = ui.input("Username").classes("cp-auth-field").props("dark outlined dense")
+            password = (
+                ui.input("Password", password=True, password_toggle_button=True)
+                .classes("cp-auth-field")
+                .props("dark outlined dense")
+            )
+            error = ui.label("").classes("cp-auth-error")
+
+            def submit() -> None:
+                message = login_citizen(username.value or "", password.value or "")
+                if message:
+                    error.set_text(message)
+                    return
+                ui.navigate.to("/city")
+
+            with ui.element("div").classes("cp-auth-actions"):
+                ui.button("Log in", on_click=submit).classes("cp-btn-amber")
+            with ui.element("p").classes("cp-auth-switch"):
+                ui.label("New here? ")
+                ui.link("Join CYBERPOLIS", "/signup")
+            with ui.element("p").classes("cp-auth-switch"):
+                ui.link("Founder console", "/admin")
+
+
+@ui.page("/signup")
+def signup_page() -> None:
+    apply_theme()
+    if is_logged_in():
+        ui.navigate.to("/city")
+        return
+
+    with ui.element("main").classes("cp-shell cp-auth"):
+        ui.element("div").classes("cp-auth-photo")
+        ui.element("div").classes("cp-auth-veil")
+        with ui.element("div").classes("cp-auth-panel"):
+            ui.link("← Back", "/").classes("cp-auth-back")
+            ui.label("Citizenship").classes("cp-kicker")
+            ui.label("Join CYBERPOLIS").classes("cp-auth-title")
+            ui.label(
+                "Submit a request. Founders review every new citizen before city access."
+            ).classes("cp-auth-sub")
+
+            name = ui.input("Citizen name").classes("cp-auth-field").props("dark outlined dense")
+            username = (
+                ui.input("Username")
+                .classes("cp-auth-field")
+                .props('dark outlined dense hint="3–20 letters, numbers, or underscores"')
+            )
+            password = (
+                ui.input("Password", password=True, password_toggle_button=True)
+                .classes("cp-auth-field")
+                .props("dark outlined dense")
+            )
+            confirm = (
+                ui.input("Confirm password", password=True, password_toggle_button=True)
+                .classes("cp-auth-field")
+                .props("dark outlined dense")
+            )
+            ui.label(PASSWORD_REQUIREMENTS).classes("cp-auth-hint")
+            checklist = ui.element("ul").classes("cp-pw-checklist")
+
+            def refresh_checklist() -> None:
+                checklist.clear()
+                with checklist:
+                    for label, ok in password_checklist(password.value or ""):
+                        mark = "✓" if ok else "○"
+                        row = ui.label(f"{mark} {label}").classes(
+                            "cp-pw-ok" if ok else "cp-pw-missing"
+                        )
+
+            password.on_value_change(lambda _: refresh_checklist())
+            refresh_checklist()
+
+            error = ui.label("").classes("cp-auth-error")
+
+            def submit() -> None:
+                message = signup_citizen(
+                    name.value or "",
+                    username.value or "",
+                    password.value or "",
+                    confirm.value or "",
+                )
+                if message:
+                    error.set_text(message)
+                    return
+                ui.navigate.to("/pending")
+
+            with ui.element("div").classes("cp-auth-actions"):
+                ui.button("Request citizenship", on_click=submit).classes("cp-btn-amber")
+            with ui.element("p").classes("cp-auth-switch"):
+                ui.label("Already approved? ")
+                ui.link("Log in", "/login")
+
+
+@ui.page("/pending")
+def pending_page() -> None:
+    apply_theme()
+    with ui.element("main").classes("cp-shell cp-auth"):
+        ui.element("div").classes("cp-auth-photo")
+        ui.element("div").classes("cp-auth-veil")
+        with ui.element("div").classes("cp-auth-panel"):
+            ui.label("Under review").classes("cp-kicker")
+            ui.label("Request received").classes("cp-auth-title")
+            ui.label(
+                "Your citizenship is awaiting founder approval. "
+                "You will be able to log in once it is approved."
+            ).classes("cp-auth-sub")
+            with ui.element("div").classes("cp-auth-actions"):
+                ui.link("Back to home", "/").classes("cp-btn-ghost")
+                ui.link("Go to log in", "/login").classes("cp-btn-amber")
+
+
+@ui.page("/admin")
+def admin_page() -> None:
+    apply_theme()
+    if not is_admin():
+        ui.navigate.to("/admin/login")
+        return
+
+    unread = unread_admin_notifications()
+    if unread:
+        mark_notifications_read()
+        latest = unread[0]
+        ui.notify(
+            latest.get("message", "New citizenship request"),
+            type="warning",
+            position="top",
+            timeout=8000,
+        )
+        ui.run_javascript(
+            f"""
+            if (window.Notification && Notification.permission === 'granted') {{
+              new Notification('CYBERPOLIS', {{ body: {latest.get("message", "New signup")!r} }});
+            }} else if (window.Notification && Notification.permission !== 'denied') {{
+              Notification.requestPermission();
+            }}
+            """
+        )
+
+    pending = pending_citizens()
+
+    with ui.element("main").classes("cp-shell cp-admin"):
+        with ui.element("header").classes("cp-admin-header"):
+            with ui.element("div"):
+                ui.label("Founder console").classes("cp-kicker")
+                ui.label("Citizenship approvals").classes("cp-admin-title")
+            with ui.element("div").classes("cp-admin-actions"):
+                ui.label(f"{len(pending)} pending").classes("cp-admin-meta")
+                ui.button(
+                    "Log out",
+                    on_click=lambda: (logout_admin(), ui.navigate.to("/")),
+                ).classes("cp-btn-ghost")
+
+        board = ui.element("section").classes("cp-admin-board")
+
+        def render_board() -> None:
+            board.clear()
+            rows = pending_citizens()
+            with board:
+                if not rows:
+                    ui.label("No pending requests right now.").classes("cp-admin-empty")
+                    return
+                for row in rows:
+                    with ui.element("article").classes("cp-admin-card"):
+                        ui.label(row["name"]).classes("cp-admin-name")
+                        ui.label(f"@{row['username']}").classes("cp-admin-email")
+                        if row.get("requested_at"):
+                            ui.label(f"Requested {row['requested_at']}").classes(
+                                "cp-admin-time"
+                            )
+                        with ui.element("div").classes("cp-admin-card-actions"):
+                            def make_approve(username: str):
+                                def handler() -> None:
+                                    approve_citizen(username)
+                                    ui.notify(f"Approved @{username}", type="positive")
+                                    render_board()
+
+                                return handler
+
+                            def make_reject(username: str):
+                                def handler() -> None:
+                                    reject_citizen(username)
+                                    ui.notify(f"Rejected @{username}", type="negative")
+                                    render_board()
+
+                                return handler
+
+                            ui.button(
+                                "Approve", on_click=make_approve(row["username"])
+                            ).classes("cp-btn-amber")
+                            ui.button(
+                                "Reject", on_click=make_reject(row["username"])
+                            ).classes("cp-btn-ghost")
+
+        render_board()
+
+        def poll_new() -> None:
+            fresh = unread_admin_notifications()
+            if not fresh:
+                return
+            mark_notifications_read()
+            msg = fresh[0].get("message", "New citizenship request")
+            ui.notify(msg, type="warning", position="top", timeout=8000)
+            ui.run_javascript(
+                f"""
+                if (window.Notification && Notification.permission === 'granted') {{
+                  new Notification('CYBERPOLIS', {{ body: {msg!r} }});
+                }}
+                """
+            )
+            render_board()
+
+        ui.timer(4.0, poll_new)
+
+
+@ui.page("/admin/login")
+def admin_login_page() -> None:
+    apply_theme()
+    if is_admin():
+        ui.navigate.to("/admin")
+        return
+
+    with ui.element("main").classes("cp-shell cp-auth"):
+        ui.element("div").classes("cp-auth-photo")
+        ui.element("div").classes("cp-auth-veil")
+        with ui.element("div").classes("cp-auth-panel"):
+            ui.link("← Back", "/").classes("cp-auth-back")
+            ui.label("Founders").classes("cp-kicker")
+            ui.label("Admin access").classes("cp-auth-title")
+            ui.label(
+                "Review citizenship requests and approve new citizens."
+            ).classes("cp-auth-sub")
+
+            password = (
+                ui.input("Founder password", password=True, password_toggle_button=True)
+                .classes("cp-auth-field")
+                .props("dark outlined dense")
+            )
+            error = ui.label("").classes("cp-auth-error")
+
+            def submit() -> None:
+                message = login_admin(password.value or "")
+                if message:
+                    error.set_text(message)
+                    return
+                ui.navigate.to("/admin")
+
+            with ui.element("div").classes("cp-auth-actions"):
+                ui.button("Enter console", on_click=submit).classes("cp-btn-amber")
+
+
+@ui.page("/city")
+def city_page() -> None:
+    apply_theme()
+    if not is_logged_in():
+        ui.navigate.to("/login")
+        return
+
+    ensure_state()
+    state = ensure_state()
+
+    with ui.element("main").classes("cp-shell cp-city"):
+        with ui.element("header").classes("cp-header"):
+            with ui.element("div"):
+                ui.link("CYBERPOLIS", "/").classes("cp-brand-link")
+                ui.label("Where Every Choice Builds Tomorrow").classes("cp-header-motto")
+            with ui.element("div"):
+                render_stats()
+                ui.label(
+                    f"{visited_count()} / {len(DISTRICTS)} districts touched"
+                ).classes("cp-visited")
+
+        with ui.element("section").classes("cp-map-section"):
+            ui.label("City Life").classes("cp-title")
+            ui.label("Choose a district. Every visit leaves a mark.").classes("cp-subtitle")
+
+            with ui.element("div").classes("cp-map"):
+                ui.html(
+                    """
+                    <svg class="cp-arteries" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                      <path d="M10 70 L40 45 L70 50 L90 35" />
+                      <path d="M20 30 L45 40 L55 65 L80 75" />
+                      <path d="M15 50 L50 30 L85 55" />
+                    </svg>
+                    """,
+                    sanitize=False,
+                )
+                for district in DISTRICTS:
+                    touched = district.id in state["completed"]
+                    classes = "cp-hotspot touched" if touched else "cp-hotspot"
+                    link = ui.link(target=f"/city/{district.id}").classes(classes)
+                    link.style(f"left: {district.x}%; top: {district.y}%;")
+                    with link:
+                        ui.element("span").classes("cp-dot")
+                        ui.label(district.name).classes("cp-hotspot-label")
+
+
+@ui.page("/city/{district_id}")
+def district_page(district_id: str) -> None:
+    apply_theme()
+    if not is_logged_in():
+        ui.navigate.to("/login")
+        return
+    district = get_district(district_id)
+    if district is None or not district.activities:
+        with ui.element("main").classes("cp-shell cp-missing"):
+            ui.label("District not found").classes("cp-title")
+            ui.label("That sector is not on the CYBERPOLIS map.").classes("cp-subtitle")
+            ui.link("Back to city overview", "/city").classes("cp-btn-amber")
+        return
+
+    activity = district.activities[0]
+    prior = get_choice(district.id, activity.id)
+    choice_lookup = {c.id: c for c in activity.choices}
+
+    with ui.element("main").classes("cp-shell cp-district"):
+        with ui.element("header").classes("cp-district-header"):
+            ui.link("← City overview", "/city").classes("cp-back")
+            render_stats()
+
+        with ui.element("article").classes("cp-scene"):
+            ui.label("District").classes("cp-kicker")
+            ui.label(district.name).classes("cp-district-name")
+            ui.label(district.blurb).classes("cp-blurb")
+            ui.label(district.tone).classes("cp-tone")
+
+            with ui.element("section").classes("cp-activity"):
+                ui.label(activity.prompt).classes("cp-prompt")
+                panel = ui.element("div")
+
+                def show_outcome(choice_id: str, *, earlier: bool) -> None:
+                    choice = choice_lookup[choice_id]
+                    panel.clear()
+                    with panel:
+                        with ui.element("div").classes("cp-outcome"):
+                            ui.label(
+                                "Your earlier choice" if earlier else "Tomorrow shifts"
+                            ).classes("cp-outcome-label")
+                            ui.label(choice.label).classes("cp-outcome-choice")
+                            ui.label(choice.outcome).classes("cp-outcome-text")
+                            ui.link("Return to city overview", "/city").classes("cp-btn-amber")
+
+                if prior:
+                    show_outcome(prior, earlier=True)
+                else:
+                    with panel:
+                        with ui.element("div").classes("cp-choices"):
+                            for choice in activity.choices:
+                                def make_handler(choice_id: str):
+                                    def handler() -> None:
+                                        selected = choice_lookup[choice_id]
+                                        apply_choice(
+                                            district.id,
+                                            activity.id,
+                                            selected.id,
+                                            selected.delta,
+                                        )
+                                        show_outcome(selected.id, earlier=False)
+
+                                    return handler
+
+                                ui.button(choice.label, on_click=make_handler(choice.id)).classes(
+                                    "cp-choice"
+                                )
+
+
+ui.run(
+    title="CYBERPOLIS — City Life",
+    favicon=FAVICON_PATH,
+    dark=True,
+    storage_secret="cyberpolis-city-life-v1",
+    reload=False,
+)

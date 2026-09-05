@@ -77,6 +77,27 @@ def normalize_username(username: str) -> str:
     return username.strip().lower()
 
 
+def _founder_usernames() -> set[str]:
+    return {
+        normalize_username(name)
+        for name in os.environ.get("CYBERPOLIS_FOUNDER_USERNAMES", "adminowner1").split(",")
+        if name.strip()
+    }
+
+
+def _is_founder_username(username: str) -> bool:
+    return normalize_username(username) in _founder_usernames()
+
+
+def _citizen_is_founder(citizen: Optional[Dict]) -> bool:
+    if not citizen:
+        return False
+    if citizen.get("role") == "founder":
+        return True
+    username = citizen.get("username", "")
+    return _is_founder_username(username)
+
+
 def validate_username(username: str) -> str:
     username = username.strip()
     if not username:
@@ -127,11 +148,24 @@ def is_admin() -> bool:
     return bool(app.storage.user.get("is_admin"))
 
 
-def current_citizen_name() -> Optional[str]:
+def is_founder() -> bool:
     username = app.storage.user.get("citizen_username") or app.storage.user.get("citizen_email")
     if not username:
-        return None
+        return False
     citizen = _citizens().get(normalize_username(username))
+    return _citizen_is_founder(citizen)
+
+
+def current_citizen_username() -> Optional[str]:
+    username = app.storage.user.get("citizen_username") or app.storage.user.get("citizen_email")
+    return normalize_username(username) if username else None
+
+
+def current_citizen_name() -> Optional[str]:
+    username = current_citizen_username()
+    if not username:
+        return None
+    citizen = _citizens().get(username)
     return citizen.get("name") if citizen else None
 
 
@@ -198,7 +232,8 @@ def signup_citizen(name: str, username: str, password: str, confirm: str) -> str
     key = normalize_username(raw_username)
     citizens = _citizens()
     existing = citizens.get(key)
-    if existing:
+    founder = _is_founder_username(key)
+    if existing and not (founder and existing.get("status") in ("pending", "rejected")):
         if existing.get("status") == "pending":
             return "This username is already awaiting founder approval."
         if existing.get("status") == "rejected":
@@ -209,10 +244,14 @@ def signup_citizen(name: str, username: str, password: str, confirm: str) -> str
         "name": name,
         "username": key,
         "password": password,
-        "status": "pending",
+        "status": "approved" if founder else "pending",
+        "role": "founder" if founder else "citizen",
         "requested_at": datetime.now(timezone.utc).isoformat(),
     }
-    _notify_admin_signup(name, key)
+    if founder:
+        citizens[key]["reviewed_at"] = datetime.now(timezone.utc).isoformat()
+    else:
+        _notify_admin_signup(name, key)
     return ""
 
 
@@ -225,12 +264,19 @@ def login_citizen(username: str, password: str) -> str:
     if citizen is None or citizen.get("password") != password:
         return "Username or password does not match our records."
     status = citizen.get("status", "approved")
-    if status == "pending":
+    founder = _citizen_is_founder(citizen)
+    if founder:
+        citizen["status"] = "approved"
+        citizen["role"] = "founder"
+        citizen["reviewed_at"] = datetime.now(timezone.utc).isoformat()
+    elif status == "pending":
         return "Your citizenship is awaiting founder approval. You will be able to log in once approved."
-    if status == "rejected":
+    elif status == "rejected":
         return "This citizenship request was not approved."
     app.storage.user["citizen_username"] = key
     app.storage.user.pop("citizen_email", None)
+    if founder:
+        app.storage.user["is_admin"] = True
     ensure_state()
     return ""
 
@@ -238,6 +284,7 @@ def login_citizen(username: str, password: str) -> str:
 def logout_citizen() -> None:
     app.storage.user.pop("citizen_username", None)
     app.storage.user.pop("citizen_email", None)
+    app.storage.user.pop("is_admin", None)
 
 
 def login_admin(password: str) -> str:

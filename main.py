@@ -9,13 +9,16 @@ from state import (
     PASSWORD_REQUIREMENTS,
     apply_choice,
     approve_citizen,
+    current_citizen_name,
     ensure_state,
     get_choice,
     is_admin,
+    is_founder,
     is_logged_in,
     login_admin,
     login_citizen,
     logout_admin,
+    logout_citizen,
     mark_notifications_read,
     password_checklist,
     pending_citizens,
@@ -23,6 +26,7 @@ from state import (
     signup_citizen,
     unread_admin_notifications,
     visited_count,
+    _is_founder_username,
 )
 from theme import THEME_CSS
 
@@ -61,6 +65,76 @@ def render_stats() -> None:
                 ui.label(str(state["stats"].get(key, 0))).classes("cp-stat-value")
 
 
+def render_citizen_toolbar() -> None:
+    def sign_out() -> None:
+        logout_citizen()
+        logout_admin()
+        ui.navigate.to("/")
+
+    with ui.element("div").classes("cp-citizen-toolbar"):
+        name = current_citizen_name()
+        if name:
+            with ui.element("div").classes("cp-citizen-identity"):
+                ui.label(name).classes("cp-citizen-name")
+                if is_founder():
+                    ui.label("Founder").classes("cp-founder-badge")
+        if is_founder() or is_admin():
+            pending = len(pending_citizens())
+            label = "Founder console"
+            if pending:
+                label = f"Founder console ({pending})"
+            ui.link(label, "/admin").classes("cp-founder-link")
+        ui.button("Log out", on_click=sign_out).classes("cp-btn-ghost cp-logout-btn")
+
+
+def render_district_carousel() -> None:
+    import html
+
+    cards = []
+    for district in DISTRICTS:
+        name = html.escape(district.name)
+        blurb = html.escape(district.blurb)
+        cards.append(
+            f'<article class="cp-district-card">'
+            f'<h3 class="cp-district-name">{name}</h3>'
+            f'<p class="cp-district-blurb">{blurb}</p>'
+            f"</article>"
+        )
+    track_html = "".join(cards) * 2
+    ui.html(
+        f"""
+        <div class="cp-district-carousel" aria-label="CYBERPOLIS districts">
+          <div class="cp-district-track" id="cp-district-carousel-track">{track_html}</div>
+        </div>
+        """,
+        sanitize=False,
+    )
+    ui.run_javascript(
+        """
+        (() => {
+          const start = () => {
+            const track = document.getElementById('cp-district-carousel-track');
+            if (!track || track.dataset.cpCarouselReady) return;
+            track.dataset.cpCarouselReady = '1';
+            track.style.animation = 'none';
+            let offset = 0;
+            const speed = 0.45;
+            const tick = () => {
+              offset += speed;
+              const half = track.scrollWidth / 2;
+              if (half > 0 && offset >= half) offset -= half;
+              track.style.transform = 'translateX(' + (-offset) + 'px)';
+              requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+          };
+          start();
+          setTimeout(start, 100);
+        })();
+        """
+    )
+
+
 @ui.page("/")
 def home_page() -> None:
     apply_theme()
@@ -76,6 +150,45 @@ def home_page() -> None:
                 ui.link("Join CYBERPOLIS", "/signup").classes("cp-btn-amber")
                 ui.label("or").classes("cp-cta-or")
                 ui.link("Log in", "/login").classes("cp-btn-ghost")
+
+        with ui.element("section").classes("cp-about"):
+            with ui.element("div").classes("cp-about-districts"):
+                render_district_carousel()
+
+            ui.label("The micronation").classes("cp-about-kicker")
+            ui.label(
+                "CYBERPOLIS is a digital city-state where everyday choices shape culture, "
+                "order, innovation, and energy across fourteen districts."
+            ).classes("cp-about-lead")
+
+            with ui.element("div").classes("cp-about-blocks"):
+                with ui.element("div").classes("cp-about-block"):
+                    ui.label("What it provides").classes("cp-about-heading")
+                    ui.markdown(
+                        "- A living **City Life** map you can explore district by district\n"
+                        "- Civic choice scenes that leave a lasting mark on the city\n"
+                        "- Citizenship under founder review, so access stays intentional\n"
+                        "- A shared public realm for play, learning, trade, and governance"
+                    ).classes("cp-about-body")
+
+                with ui.element("div").classes("cp-about-block"):
+                    ui.label("The rules").classes("cp-about-heading")
+                    ui.markdown(
+                        "- One citizen identity per person; usernames are unique\n"
+                        "- New joins require founder approval before city access\n"
+                        "- Choices are permanent for each activity — choose with care\n"
+                        "- Respect other citizens, districts, and civic process\n"
+                        "- No harassment, fraud, or attempts to bypass approval"
+                    ).classes("cp-about-body")
+
+                with ui.element("div").classes("cp-about-block"):
+                    ui.label("What it includes").classes("cp-about-heading")
+                    ui.markdown(
+                        "- City vitality tracked through Culture, Order, Innovation, and Energy\n"
+                        "- Founder console for citizenship approvals\n"
+                        "- A motto that guides every action: "
+                        "*Where Every Choice Builds Tomorrow*"
+                    ).classes("cp-about-body")
 
 
 @ui.page("/login")
@@ -179,6 +292,10 @@ def signup_page() -> None:
                 if message:
                     error.set_text(message)
                     return
+                if _is_founder_username(username.value or ""):
+                    login_citizen(username.value or "", password.value or "")
+                    ui.navigate.to("/city")
+                    return
                 ui.navigate.to("/pending")
 
             with ui.element("div").classes("cp-auth-actions"):
@@ -244,7 +361,7 @@ def admin_page() -> None:
                 ui.label(f"{len(pending)} pending").classes("cp-admin-meta")
                 ui.button(
                     "Log out",
-                    on_click=lambda: (logout_admin(), ui.navigate.to("/")),
+                    on_click=lambda: (logout_citizen(), logout_admin(), ui.navigate.to("/")),
                 ).classes("cp-btn-ghost")
 
         board = ui.element("section").classes("cp-admin-board")
@@ -361,6 +478,7 @@ def city_page() -> None:
                 ui.link("CYBERPOLIS", "/").classes("cp-brand-link")
                 ui.label("Where Every Choice Builds Tomorrow").classes("cp-header-motto")
             with ui.element("div"):
+                render_citizen_toolbar()
                 render_stats()
                 ui.label(
                     f"{visited_count()} / {len(DISTRICTS)} districts touched"
@@ -412,7 +530,9 @@ def district_page(district_id: str) -> None:
     with ui.element("main").classes("cp-shell cp-district"):
         with ui.element("header").classes("cp-district-header"):
             ui.link("← City overview", "/city").classes("cp-back")
-            render_stats()
+            with ui.element("div").classes("cp-district-header-tools"):
+                render_citizen_toolbar()
+                render_stats()
 
         with ui.element("article").classes("cp-scene"):
             ui.label("District").classes("cp-kicker")

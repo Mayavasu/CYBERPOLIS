@@ -41,7 +41,7 @@ body, .q-page, .nicegui-content {
 /* Entry */
 .cp-hero {
   position: relative;
-  min-height: 200vh;
+  min-height: 100vh;
   display: block;
   overflow: visible;
   padding: 0;
@@ -72,21 +72,17 @@ body, .q-page, .nicegui-content {
 .cp-hero-content {
   position: relative;
   z-index: 2;
-  min-height: 100vh;
-  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   text-align: center;
   max-width: min(96vw, 56rem);
   width: 100%;
   margin: 0 auto;
-  padding: 2rem;
+  padding: clamp(3.5rem, 12vh, 6rem) 2rem clamp(2rem, 5vh, 3rem);
   overflow: visible;
 }
-
-
 
 .cp-eyebrow {
   margin: 0 0 1rem;
@@ -206,6 +202,152 @@ body, .q-page, .nicegui-content {
   font-size: 0.85rem;
   letter-spacing: 0.08em;
   text-transform: lowercase;
+}
+
+.cp-about {
+  position: relative;
+  z-index: 2;
+  max-width: min(92vw, 72rem);
+  margin: 0 auto;
+  padding: clamp(3rem, 10vh, 5.5rem) 1.75rem 4rem;
+  color: var(--text-primary);
+}
+
+.cp-about-kicker {
+  margin: 0;
+  font-size: 0.7rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--line-teal);
+}
+
+.cp-about-lead {
+  margin: 0.75rem 0 2.25rem;
+  font-size: 1.15rem;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.9);
+  max-width: 46rem;
+}
+
+.cp-about-districts {
+  margin-bottom: 2.5rem;
+  padding-bottom: 2rem;
+  border-bottom: 1px solid var(--line-teal-dim);
+}
+
+.cp-about-districts-sub {
+  margin: 0 0 1.25rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.cp-district-carousel {
+  overflow: hidden;
+  width: 100%;
+  padding: 0.25rem 0;
+  mask-image: linear-gradient(90deg, transparent, black 6%, black 94%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 6%, black 94%, transparent);
+}
+
+.cp-district-track {
+  display: flex;
+  gap: 1rem;
+  width: max-content;
+  animation: cp-district-scroll 55s linear infinite;
+  animation-play-state: running !important;
+  will-change: transform;
+}
+
+.cp-district-track:hover,
+.cp-district-carousel:hover .cp-district-track {
+  animation-play-state: running !important;
+}
+
+.cp-district-card {
+  flex: 0 0 min(280px, 78vw);
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line-teal-dim);
+  border-radius: 4px;
+  background: rgba(10, 16, 24, 0.82);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  user-select: none;
+  text-align: center;
+}
+
+.cp-district-carousel .cp-district-name {
+  margin: 0 0 0.45rem;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fff;
+}
+
+.cp-district-carousel .cp-district-blurb {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: rgba(232, 238, 246, 0.78);
+}
+
+@keyframes cp-district-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.cp-about-blocks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.75rem 2rem;
+}
+
+.cp-about-block {
+  padding-top: 1.35rem;
+  border-top: 1px solid var(--line-teal-dim);
+}
+
+@media (max-width: 900px) {
+  .cp-about-blocks {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cp-about-heading {
+  margin: 0 0 0.75rem;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.cp-about-body,
+.cp-about-body .nicegui-markdown,
+.cp-about-body p,
+.cp-about-body li {
+  color: rgba(232, 238, 246, 0.82) !important;
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.cp-about-body ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+
+.cp-about-body li {
+  margin: 0.35rem 0;
+}
+
+.cp-about-body strong {
+  color: #fff !important;
+  font-weight: 600;
+}
+
+.cp-about-body em {
+  color: var(--line-teal) !important;
+  font-style: italic;
 }
 
 .cp-auth {
@@ -486,6 +628,66 @@ body, .q-page, .nicegui-content {
   text-align: right;
 }
 
+.cp-citizen-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem 0.85rem;
+  margin-bottom: 0.65rem;
+}
+
+.cp-citizen-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cp-citizen-name {
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.cp-founder-badge {
+  padding: 0.2rem 0.5rem;
+  border-radius: 3px;
+  border: 1px solid rgba(240, 161, 74, 0.45);
+  background: rgba(240, 161, 74, 0.12);
+  color: #f0c27a;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.cp-founder-link {
+  font-size: 0.78rem;
+  color: var(--line-teal);
+  text-decoration: none;
+  letter-spacing: 0.04em;
+}
+
+.cp-founder-link:hover {
+  color: #fff;
+}
+
+.cp-logout-btn {
+  padding: 0.45rem 0.85rem !important;
+  font-size: 0.75rem !important;
+  min-height: unset !important;
+}
+
+.cp-district-header-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+.cp-district-header-tools .cp-citizen-toolbar {
+  margin-bottom: 0;
+}
+
 .cp-map-section {
   max-width: 1100px;
   margin: 0 auto;
@@ -632,7 +834,7 @@ body, .q-page, .nicegui-content {
   color: var(--text-dim);
 }
 
-.cp-district-name {
+.cp-district .cp-district-name {
   margin: 0.5rem 0 0;
   font-family: var(--font-display);
   font-size: clamp(2rem, 6vw, 3rem);

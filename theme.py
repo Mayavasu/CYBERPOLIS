@@ -93,6 +93,26 @@ body, .q-page, .nicegui-content {
   animation: cp-fade-up 0.9s var(--ease-out) both;
 }
 
+.cp-wordmark-text {
+  width: auto;
+  height: auto;
+  font-family: var(--font-display);
+  font-size: clamp(2.4rem, 9vw, 4.75rem);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #fff;
+  line-height: 1.05;
+  filter: drop-shadow(0 0 28px rgba(46, 197, 255, 0.28));
+}
+
+.cp-wordmark-motto {
+  margin: 0.65rem 0 0;
+  font-size: clamp(0.85rem, 2.2vw, 1rem);
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.82);
+  animation: cp-fade-up 0.9s var(--ease-out) 0.18s both;
+}
+
 .cp-wordmark {
   width: min(92vw, 52rem);
   height: auto;
@@ -648,7 +668,7 @@ body, .q-page, .nicegui-content {
   color: rgba(255, 255, 255, 0.88);
 }
 
-.cp-founder-badge {
+.cp-president-badge {
   padding: 0.2rem 0.5rem;
   border-radius: 3px;
   border: 1px solid rgba(240, 161, 74, 0.45);
@@ -660,14 +680,14 @@ body, .q-page, .nicegui-content {
   text-transform: uppercase;
 }
 
-.cp-founder-link {
+.cp-president-link {
   font-size: 0.78rem;
   color: var(--line-teal);
   text-decoration: none;
   letter-spacing: 0.04em;
 }
 
-.cp-founder-link:hover {
+.cp-president-link:hover {
   color: #fff;
 }
 

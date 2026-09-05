@@ -1,4 +1,4 @@
-# CYBERPOLIS
+# TECHNOPOLIS
 
 **Where Every Choice Builds Tomorrow**
 
@@ -17,7 +17,7 @@ Open the URL printed in the terminal (default [http://localhost:8080](http://loc
 
 ### Citizenship approval
 
-New signups use a **username** + strong **password** (not email). Accounts stay **pending** until a founder approves them.
+New signups use a **username** + strong **password** (not email). Accounts stay **pending** until the **President** approves them.
 
 Password must include:
 - at least 8 characters
@@ -26,14 +26,16 @@ Password must include:
 - a special character
 
 1. Citizen signs up → sees “Request received”
-2. You get notified in the founder console (toast + browser notification if allowed)
+2. The President gets notified in the console (toast + browser notification if allowed)
 3. Terminal also prints: `NEW SIGNUP REQUEST`
-4. Open `/admin`, approve or reject
+4. Open `/president/console`, approve or reject
 
-Founder password defaults to `cyberpolis-founders`. Override with:
+The President account is separate from citizenship. Edit it in `.nicegui/storage-general.json` under `president`, or set:
 
 ```bash
-export CYBERPOLIS_ADMIN_PASSWORD='your-secret'
+export CYBERPOLIS_PRESIDENT_USERNAME='adminowner'
+export CYBERPOLIS_PRESIDENT_PASSWORD='your-secret'
+export CYBERPOLIS_PRESIDENT_NAME='Your Name'
 python main.py
 ```
 
@@ -43,7 +45,8 @@ python main.py
 - `/signup` — request citizenship
 - `/pending` — waiting for approval
 - `/login` — citizen login (approved only)
-- `/admin` — founder approvals
+- `/president/login` — President login (separate from citizens)
+- `/president/console` — citizenship approvals
 - `/city` — city overview
 - `/city/{district_id}` — district scene
 

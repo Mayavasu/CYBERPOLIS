@@ -9,24 +9,22 @@ from state import (
     PASSWORD_REQUIREMENTS,
     apply_choice,
     approve_citizen,
-    current_citizen_name,
+    current_display_name,
     ensure_state,
     get_choice,
-    is_admin,
-    is_founder,
     is_logged_in,
-    login_admin,
+    is_president,
+    login_account,
     login_citizen,
-    logout_admin,
-    logout_citizen,
+    login_president,
+    logout_session,
     mark_notifications_read,
     password_checklist,
     pending_citizens,
     reject_citizen,
     signup_citizen,
-    unread_admin_notifications,
+    unread_president_notifications,
     visited_count,
-    _is_founder_username,
 )
 from theme import THEME_CSS
 
@@ -65,25 +63,24 @@ def render_stats() -> None:
                 ui.label(str(state["stats"].get(key, 0))).classes("cp-stat-value")
 
 
-def render_citizen_toolbar() -> None:
+def render_session_toolbar() -> None:
     def sign_out() -> None:
-        logout_citizen()
-        logout_admin()
+        logout_session()
         ui.navigate.to("/")
 
     with ui.element("div").classes("cp-citizen-toolbar"):
-        name = current_citizen_name()
+        name = current_display_name()
         if name:
             with ui.element("div").classes("cp-citizen-identity"):
                 ui.label(name).classes("cp-citizen-name")
-                if is_founder():
-                    ui.label("Founder").classes("cp-founder-badge")
-        if is_founder() or is_admin():
+                if is_president():
+                    ui.label("President").classes("cp-president-badge")
+        if is_president():
             pending = len(pending_citizens())
-            label = "Founder console"
+            label = "President console"
             if pending:
-                label = f"Founder console ({pending})"
-            ui.link(label, "/admin").classes("cp-founder-link")
+                label = f"President console ({pending})"
+            ui.link(label, "/president/console").classes("cp-president-link")
         ui.button("Log out", on_click=sign_out).classes("cp-btn-ghost cp-logout-btn")
 
 
@@ -103,7 +100,7 @@ def render_district_carousel() -> None:
     track_html = "".join(cards) * 2
     ui.html(
         f"""
-        <div class="cp-district-carousel" aria-label="CYBERPOLIS districts">
+        <div class="cp-district-carousel" aria-label="TECHNOPOLIS districts">
           <div class="cp-district-track" id="cp-district-carousel-track">{track_html}</div>
         </div>
         """,
@@ -143,11 +140,10 @@ def home_page() -> None:
         ui.element("div").classes("cp-hero-veil")
         with ui.element("div").classes("cp-hero-content"):
             ui.label("Digital Micronation").classes("cp-eyebrow")
-            ui.image("/static/wordmark.png?v=3").classes("cp-wordmark").props(
-                'alt="CYBERPOLIS — Where Every Choice Builds Tomorrow"'
-            )
+            ui.label("TECHNOPOLIS").classes("cp-wordmark cp-wordmark-text")
+            ui.label("Where Every Choice Builds Tomorrow").classes("cp-wordmark-motto")
             with ui.element("div").classes("cp-cta-row"):
-                ui.link("Join CYBERPOLIS", "/signup").classes("cp-btn-amber")
+                ui.link("Join TECHNOPOLIS", "/signup").classes("cp-btn-amber")
                 ui.label("or").classes("cp-cta-or")
                 ui.link("Log in", "/login").classes("cp-btn-ghost")
 
@@ -157,7 +153,7 @@ def home_page() -> None:
 
             ui.label("The micronation").classes("cp-about-kicker")
             ui.label(
-                "CYBERPOLIS is a digital city-state where everyday choices shape culture, "
+                "TECHNOPOLIS is a digital city-state where everyday choices shape culture, "
                 "order, innovation, and energy across fourteen districts."
             ).classes("cp-about-lead")
 
@@ -167,7 +163,7 @@ def home_page() -> None:
                     ui.markdown(
                         "- A living **City Life** map you can explore district by district\n"
                         "- Civic choice scenes that leave a lasting mark on the city\n"
-                        "- Citizenship under founder review, so access stays intentional\n"
+                        "- Citizenship under presidential review, so access stays intentional\n"
                         "- A shared public realm for play, learning, trade, and governance"
                     ).classes("cp-about-body")
 
@@ -175,7 +171,7 @@ def home_page() -> None:
                     ui.label("The rules").classes("cp-about-heading")
                     ui.markdown(
                         "- One citizen identity per person; usernames are unique\n"
-                        "- New joins require founder approval before city access\n"
+                        "- New joins require presidential approval before city access\n"
                         "- Choices are permanent for each activity — choose with care\n"
                         "- Respect other citizens, districts, and civic process\n"
                         "- No harassment, fraud, or attempts to bypass approval"
@@ -185,7 +181,7 @@ def home_page() -> None:
                     ui.label("What it includes").classes("cp-about-heading")
                     ui.markdown(
                         "- City vitality tracked through Culture, Order, Innovation, and Energy\n"
-                        "- Founder console for citizenship approvals\n"
+                        "- President console for citizenship approvals\n"
                         "- A motto that guides every action: "
                         "*Where Every Choice Builds Tomorrow*"
                     ).classes("cp-about-body")
@@ -203,9 +199,11 @@ def login_page() -> None:
         ui.element("div").classes("cp-auth-veil")
         with ui.element("div").classes("cp-auth-panel"):
             ui.link("← Back", "/").classes("cp-auth-back")
-            ui.label("Citizen access").classes("cp-kicker")
+            ui.label("Citizen & President access").classes("cp-kicker")
             ui.label("Log in").classes("cp-auth-title")
-            ui.label("Return to the city you are already building.").classes("cp-auth-sub")
+            ui.label(
+                "Citizens enter after approval. The President signs in here too — no approval needed."
+            ).classes("cp-auth-sub")
 
             username = ui.input("Username").classes("cp-auth-field").props("dark outlined dense")
             password = (
@@ -216,7 +214,7 @@ def login_page() -> None:
             error = ui.label("").classes("cp-auth-error")
 
             def submit() -> None:
-                message = login_citizen(username.value or "", password.value or "")
+                message = login_account(username.value or "", password.value or "")
                 if message:
                     error.set_text(message)
                     return
@@ -226,9 +224,9 @@ def login_page() -> None:
                 ui.button("Log in", on_click=submit).classes("cp-btn-amber")
             with ui.element("p").classes("cp-auth-switch"):
                 ui.label("New here? ")
-                ui.link("Join CYBERPOLIS", "/signup")
+                ui.link("Join TECHNOPOLIS", "/signup")
             with ui.element("p").classes("cp-auth-switch"):
-                ui.link("Founder console", "/admin")
+                ui.link("President access", "/president/login")
 
 
 @ui.page("/signup")
@@ -244,9 +242,9 @@ def signup_page() -> None:
         with ui.element("div").classes("cp-auth-panel"):
             ui.link("← Back", "/").classes("cp-auth-back")
             ui.label("Citizenship").classes("cp-kicker")
-            ui.label("Join CYBERPOLIS").classes("cp-auth-title")
+            ui.label("Join TECHNOPOLIS").classes("cp-auth-title")
             ui.label(
-                "Submit a request. Founders review every new citizen before city access."
+                "Submit a request. The President reviews every new citizen before city access."
             ).classes("cp-auth-sub")
 
             name = ui.input("Citizen name").classes("cp-auth-field").props("dark outlined dense")
@@ -292,10 +290,6 @@ def signup_page() -> None:
                 if message:
                     error.set_text(message)
                     return
-                if _is_founder_username(username.value or ""):
-                    login_citizen(username.value or "", password.value or "")
-                    ui.navigate.to("/city")
-                    return
                 ui.navigate.to("/pending")
 
             with ui.element("div").classes("cp-auth-actions"):
@@ -315,7 +309,7 @@ def pending_page() -> None:
             ui.label("Under review").classes("cp-kicker")
             ui.label("Request received").classes("cp-auth-title")
             ui.label(
-                "Your citizenship is awaiting founder approval. "
+                "Your citizenship is awaiting presidential approval. "
                 "You will be able to log in once it is approved."
             ).classes("cp-auth-sub")
             with ui.element("div").classes("cp-auth-actions"):
@@ -323,14 +317,14 @@ def pending_page() -> None:
                 ui.link("Go to log in", "/login").classes("cp-btn-amber")
 
 
-@ui.page("/admin")
-def admin_page() -> None:
+@ui.page("/president/console")
+def president_console_page() -> None:
     apply_theme()
-    if not is_admin():
-        ui.navigate.to("/admin/login")
+    if not is_president():
+        ui.navigate.to("/president/login")
         return
 
-    unread = unread_admin_notifications()
+    unread = unread_president_notifications()
     if unread:
         mark_notifications_read()
         latest = unread[0]
@@ -343,7 +337,7 @@ def admin_page() -> None:
         ui.run_javascript(
             f"""
             if (window.Notification && Notification.permission === 'granted') {{
-              new Notification('CYBERPOLIS', {{ body: {latest.get("message", "New signup")!r} }});
+              new Notification('TECHNOPOLIS', {{ body: {latest.get("message", "New signup")!r} }});
             }} else if (window.Notification && Notification.permission !== 'denied') {{
               Notification.requestPermission();
             }}
@@ -355,13 +349,15 @@ def admin_page() -> None:
     with ui.element("main").classes("cp-shell cp-admin"):
         with ui.element("header").classes("cp-admin-header"):
             with ui.element("div"):
-                ui.label("Founder console").classes("cp-kicker")
+                ui.label("President console").classes("cp-kicker")
                 ui.label("Citizenship approvals").classes("cp-admin-title")
             with ui.element("div").classes("cp-admin-actions"):
                 ui.label(f"{len(pending)} pending").classes("cp-admin-meta")
+                ui.link("City overview", "/city").classes("cp-president-link")
+                ui.link("Home", "/").classes("cp-president-link")
                 ui.button(
                     "Log out",
-                    on_click=lambda: (logout_citizen(), logout_admin(), ui.navigate.to("/")),
+                    on_click=lambda: (logout_session(), ui.navigate.to("/")),
                 ).classes("cp-btn-ghost")
 
         board = ui.element("section").classes("cp-admin-board")
@@ -408,7 +404,7 @@ def admin_page() -> None:
         render_board()
 
         def poll_new() -> None:
-            fresh = unread_admin_notifications()
+            fresh = unread_president_notifications()
             if not fresh:
                 return
             mark_notifications_read()
@@ -417,7 +413,7 @@ def admin_page() -> None:
             ui.run_javascript(
                 f"""
                 if (window.Notification && Notification.permission === 'granted') {{
-                  new Notification('CYBERPOLIS', {{ body: {msg!r} }});
+                  new Notification('TECHNOPOLIS', {{ body: {msg!r} }});
                 }}
                 """
             )
@@ -426,11 +422,21 @@ def admin_page() -> None:
         ui.timer(4.0, poll_new)
 
 
+@ui.page("/admin")
+def legacy_admin_page() -> None:
+    ui.navigate.to("/president/console")
+
+
 @ui.page("/admin/login")
-def admin_login_page() -> None:
+def legacy_admin_login_page() -> None:
+    ui.navigate.to("/president/login")
+
+
+@ui.page("/president/login")
+def president_login_page() -> None:
     apply_theme()
-    if is_admin():
-        ui.navigate.to("/admin")
+    if is_president():
+        ui.navigate.to("/president/console")
         return
 
     with ui.element("main").classes("cp-shell cp-auth"):
@@ -438,28 +444,32 @@ def admin_login_page() -> None:
         ui.element("div").classes("cp-auth-veil")
         with ui.element("div").classes("cp-auth-panel"):
             ui.link("← Back", "/").classes("cp-auth-back")
-            ui.label("Founders").classes("cp-kicker")
-            ui.label("Admin access").classes("cp-auth-title")
+            ui.label("Office of the President").classes("cp-kicker")
+            ui.label("President access").classes("cp-auth-title")
             ui.label(
-                "Review citizenship requests and approve new citizens."
+                "Separate from citizenship. Govern the micronation and review new citizens."
             ).classes("cp-auth-sub")
 
+            username = ui.input("Username").classes("cp-auth-field").props("dark outlined dense")
             password = (
-                ui.input("Founder password", password=True, password_toggle_button=True)
+                ui.input("Password", password=True, password_toggle_button=True)
                 .classes("cp-auth-field")
                 .props("dark outlined dense")
             )
             error = ui.label("").classes("cp-auth-error")
 
             def submit() -> None:
-                message = login_admin(password.value or "")
+                message = login_account(username.value or "", password.value or "")
                 if message:
                     error.set_text(message)
                     return
-                ui.navigate.to("/admin")
+                ui.navigate.to("/city")
 
             with ui.element("div").classes("cp-auth-actions"):
-                ui.button("Enter console", on_click=submit).classes("cp-btn-amber")
+                ui.button("Enter as President", on_click=submit).classes("cp-btn-amber")
+            with ui.element("p").classes("cp-auth-switch"):
+                ui.label("Citizen? ")
+                ui.link("Log in here", "/login")
 
 
 @ui.page("/city")
@@ -475,10 +485,10 @@ def city_page() -> None:
     with ui.element("main").classes("cp-shell cp-city"):
         with ui.element("header").classes("cp-header"):
             with ui.element("div"):
-                ui.link("CYBERPOLIS", "/").classes("cp-brand-link")
+                ui.link("TECHNOPOLIS", "/").classes("cp-brand-link")
                 ui.label("Where Every Choice Builds Tomorrow").classes("cp-header-motto")
             with ui.element("div"):
-                render_citizen_toolbar()
+                render_session_toolbar()
                 render_stats()
                 ui.label(
                     f"{visited_count()} / {len(DISTRICTS)} districts touched"
@@ -519,7 +529,7 @@ def district_page(district_id: str) -> None:
     if district is None or not district.activities:
         with ui.element("main").classes("cp-shell cp-missing"):
             ui.label("District not found").classes("cp-title")
-            ui.label("That sector is not on the CYBERPOLIS map.").classes("cp-subtitle")
+            ui.label("That sector is not on the TECHNOPOLIS map.").classes("cp-subtitle")
             ui.link("Back to city overview", "/city").classes("cp-btn-amber")
         return
 
@@ -531,7 +541,7 @@ def district_page(district_id: str) -> None:
         with ui.element("header").classes("cp-district-header"):
             ui.link("← City overview", "/city").classes("cp-back")
             with ui.element("div").classes("cp-district-header-tools"):
-                render_citizen_toolbar()
+                render_session_toolbar()
                 render_stats()
 
         with ui.element("article").classes("cp-scene"):
@@ -581,7 +591,7 @@ def district_page(district_id: str) -> None:
 
 
 ui.run(
-    title="CYBERPOLIS — City Life",
+    title="TECHNOPOLIS — City Life",
     favicon=FAVICON_PATH,
     dark=True,
     storage_secret="cyberpolis-city-life-v1",

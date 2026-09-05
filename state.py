@@ -10,8 +10,6 @@ from nicegui import app
 
 from districts import STATS
 
-ADMIN_PASSWORD = os.environ.get("CYBERPOLIS_ADMIN_PASSWORD", "cyberpolis-founders")
-
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9_]{3,20}$")
 PASSWORD_SPECIAL_RE = re.compile(r"[!@#$%^&*()_+\-=\[\]{};':\"\\|,.<>/?`~]")
 
@@ -61,41 +59,67 @@ def _citizens() -> Dict[str, Dict]:
     general = app.storage.general
     if "citizens" not in general:
         general["citizens"] = {}
-    for citizen in general["citizens"].values():
-        citizen.setdefault("status", "approved")
+    _migrate_legacy_citizen_records()
     return general["citizens"]
+
+
+def _applications() -> Dict[str, Dict]:
+    general = app.storage.general
+    if "citizenship_applications" not in general:
+        general["citizenship_applications"] = {}
+    _migrate_legacy_citizen_records()
+    return general["citizenship_applications"]
+
+
+def _migrate_legacy_citizen_records() -> None:
+    general = app.storage.general
+    citizens = general.setdefault("citizens", {})
+    applications = general.setdefault("citizenship_applications", {})
+    for username, record in list(citizens.items()):
+        status = record.get("status", "approved")
+        if status == "approved":
+            record.pop("status", None)
+            continue
+        applications.setdefault(username, record)
+        del citizens[username]
 
 
 def _notifications() -> List[Dict]:
     general = app.storage.general
-    if "admin_notifications" not in general:
-        general["admin_notifications"] = []
-    return general["admin_notifications"]
+    if "president_notifications" not in general:
+        legacy = general.pop("admin_notifications", None)
+        general["president_notifications"] = legacy if legacy is not None else []
+    return general["president_notifications"]
 
 
 def normalize_username(username: str) -> str:
     return username.strip().lower()
 
 
-def _founder_usernames() -> set[str]:
-    return {
-        normalize_username(name)
-        for name in os.environ.get("CYBERPOLIS_FOUNDER_USERNAMES", "adminowner1").split(",")
-        if name.strip()
-    }
-
-
-def _is_founder_username(username: str) -> bool:
-    return normalize_username(username) in _founder_usernames()
-
-
-def _citizen_is_founder(citizen: Optional[Dict]) -> bool:
-    if not citizen:
-        return False
-    if citizen.get("role") == "founder":
-        return True
-    username = citizen.get("username", "")
-    return _is_founder_username(username)
+def _president_record() -> Dict:
+    general = app.storage.general
+    president = general.get("president")
+    if not president:
+        president = {
+            "name": os.environ.get(
+                "CYBERPOLIS_PRESIDENT_NAME", "CyberthonHunter66HackerChatGPT"
+            ),
+            "username": normalize_username(
+                os.environ.get("CYBERPOLIS_PRESIDENT_USERNAME", "adminowner")
+            ),
+            "password": os.environ.get("CYBERPOLIS_PRESIDENT_PASSWORD", "MayaVasu@1"),
+        }
+        general["president"] = president
+    president.setdefault(
+        "name",
+        os.environ.get("CYBERPOLIS_PRESIDENT_NAME", "CyberthonHunter66HackerChatGPT"),
+    )
+    president.setdefault(
+        "username",
+        normalize_username(os.environ.get("CYBERPOLIS_PRESIDENT_USERNAME", "adminowner")),
+    )
+    president.setdefault("password", os.environ.get("CYBERPOLIS_PRESIDENT_PASSWORD", "MayaVasu@1"))
+    return president
 
 
 def validate_username(username: str) -> str:
@@ -133,27 +157,20 @@ def password_checklist(password: str) -> List[Tuple[str, bool]]:
     ]
 
 
+def is_president() -> bool:
+    return bool(app.storage.user.get("is_president"))
+
+
 def is_logged_in() -> bool:
+    if is_president():
+        return True
     username = app.storage.user.get("citizen_username")
     if not username:
-        # Legacy session key
         username = app.storage.user.get("citizen_email")
     if not username:
         return False
     citizen = _citizens().get(normalize_username(username))
-    return bool(citizen and citizen.get("status") == "approved")
-
-
-def is_admin() -> bool:
-    return bool(app.storage.user.get("is_admin"))
-
-
-def is_founder() -> bool:
-    username = app.storage.user.get("citizen_username") or app.storage.user.get("citizen_email")
-    if not username:
-        return False
-    citizen = _citizens().get(normalize_username(username))
-    return _citizen_is_founder(citizen)
+    return citizen is not None
 
 
 def current_citizen_username() -> Optional[str]:
@@ -169,22 +186,28 @@ def current_citizen_name() -> Optional[str]:
     return citizen.get("name") if citizen else None
 
 
+def current_display_name() -> Optional[str]:
+    if is_president():
+        return _president_record().get("name")
+    return current_citizen_name()
+
+
 def pending_citizens() -> List[Dict]:
     rows = []
-    for username, citizen in _citizens().items():
-        if citizen.get("status") == "pending":
+    for username, application in _applications().items():
+        if application.get("status") == "pending":
             rows.append(
                 {
                     "username": username,
-                    "name": citizen.get("name", ""),
-                    "requested_at": citizen.get("requested_at", ""),
+                    "name": application.get("name", ""),
+                    "requested_at": application.get("requested_at", ""),
                 }
             )
     rows.sort(key=lambda row: row.get("requested_at", ""), reverse=True)
     return rows
 
 
-def unread_admin_notifications() -> List[Dict]:
+def unread_president_notifications() -> List[Dict]:
     return [n for n in _notifications() if not n.get("read")]
 
 
@@ -193,7 +216,7 @@ def mark_notifications_read() -> None:
         note["read"] = True
 
 
-def _notify_admin_signup(name: str, username: str) -> None:
+def _notify_president_signup(name: str, username: str) -> None:
     note = {
         "id": str(uuid.uuid4()),
         "type": "signup",
@@ -207,8 +230,8 @@ def _notify_admin_signup(name: str, username: str) -> None:
     notes.insert(0, note)
     del notes[100:]
     print(
-        f"\n[CYBERPOLIS] NEW SIGNUP REQUEST — {name} (@{username})\n"
-        f"Review at /admin  (pending approvals)\n"
+        f"\n[TECHNOPOLIS] NEW SIGNUP REQUEST — {name} (@{username})\n"
+        f"Review at /president/console  (pending approvals)\n"
     )
 
 
@@ -230,28 +253,30 @@ def signup_citizen(name: str, username: str, password: str, confirm: str) -> str
         return "Passwords do not match."
 
     key = normalize_username(raw_username)
+    if key == _president_record().get("username"):
+        return "That username is reserved for the President."
+
     citizens = _citizens()
-    existing = citizens.get(key)
-    founder = _is_founder_username(key)
-    if existing and not (founder and existing.get("status") in ("pending", "rejected")):
-        if existing.get("status") == "pending":
-            return "This username is already awaiting founder approval."
-        if existing.get("status") == "rejected":
-            return "This application was declined. Contact the founders if you believe that is an error."
+    applications = _applications()
+    if key in citizens:
         return "That username is taken. Try another."
 
-    citizens[key] = {
+    existing = applications.get(key)
+    if existing:
+        if existing.get("status") == "pending":
+            return "This username is already awaiting presidential approval."
+        if existing.get("status") == "rejected":
+            return "This application was declined. Contact the President if you believe that is an error."
+        return "That username is taken. Try another."
+
+    applications[key] = {
         "name": name,
         "username": key,
         "password": password,
-        "status": "approved" if founder else "pending",
-        "role": "founder" if founder else "citizen",
+        "status": "pending",
         "requested_at": datetime.now(timezone.utc).isoformat(),
     }
-    if founder:
-        citizens[key]["reviewed_at"] = datetime.now(timezone.utc).isoformat()
-    else:
-        _notify_admin_signup(name, key)
+    _notify_president_signup(name, key)
     return ""
 
 
@@ -261,58 +286,89 @@ def login_citizen(username: str, password: str) -> str:
         return "Enter your username and password."
     key = normalize_username(raw)
     citizen = _citizens().get(key)
-    if citizen is None or citizen.get("password") != password:
+    if citizen is not None:
+        if citizen.get("password") != password:
+            return "Username or password does not match our records."
+        app.storage.user.pop("is_president", None)
+        app.storage.user.pop("president_username", None)
+        app.storage.user["citizen_username"] = key
+        app.storage.user.pop("citizen_email", None)
+        ensure_state()
+        return ""
+
+    application = _applications().get(key)
+    if application is None or application.get("password") != password:
         return "Username or password does not match our records."
-    status = citizen.get("status", "approved")
-    founder = _citizen_is_founder(citizen)
-    if founder:
-        citizen["status"] = "approved"
-        citizen["role"] = "founder"
-        citizen["reviewed_at"] = datetime.now(timezone.utc).isoformat()
-    elif status == "pending":
-        return "Your citizenship is awaiting founder approval. You will be able to log in once approved."
-    elif status == "rejected":
+    if application.get("status") == "pending":
+        return "Your citizenship is awaiting presidential approval. You will be able to log in once approved."
+    if application.get("status") == "rejected":
         return "This citizenship request was not approved."
-    app.storage.user["citizen_username"] = key
+    return "Username or password does not match our records."
+
+
+def login_president(username: str, password: str) -> str:
+    raw = username.strip()
+    if not raw or not password:
+        return "Enter your president credentials."
+    president = _president_record()
+    key = normalize_username(raw)
+    if key != president.get("username") or password != president.get("password"):
+        return "President credentials do not match our records."
+    app.storage.user.pop("citizen_username", None)
     app.storage.user.pop("citizen_email", None)
-    if founder:
-        app.storage.user["is_admin"] = True
+    app.storage.user["is_president"] = True
+    app.storage.user["president_username"] = key
     ensure_state()
     return ""
+
+
+def login_account(username: str, password: str) -> str:
+    raw = username.strip()
+    if not raw or not password:
+        return "Enter your username and password."
+    key = normalize_username(raw)
+    if key == _president_record().get("username"):
+        return login_president(username, password)
+    return login_citizen(username, password)
 
 
 def logout_citizen() -> None:
     app.storage.user.pop("citizen_username", None)
     app.storage.user.pop("citizen_email", None)
-    app.storage.user.pop("is_admin", None)
 
 
-def login_admin(password: str) -> str:
-    if password != ADMIN_PASSWORD:
-        return "Founder access denied."
-    app.storage.user["is_admin"] = True
-    return ""
+def logout_president() -> None:
+    app.storage.user.pop("is_president", None)
+    app.storage.user.pop("president_username", None)
 
 
-def logout_admin() -> None:
-    app.storage.user.pop("is_admin", None)
+def logout_session() -> None:
+    logout_citizen()
+    logout_president()
 
 
 def approve_citizen(username: str) -> str:
+    key = normalize_username(username)
+    applications = _applications()
+    application = applications.get(key)
+    if not application or application.get("status") != "pending":
+        return "Application not found."
     citizens = _citizens()
-    citizen = citizens.get(normalize_username(username))
-    if not citizen:
-        return "Citizen not found."
-    citizen["status"] = "approved"
-    citizen["reviewed_at"] = datetime.now(timezone.utc).isoformat()
+    citizens[key] = {
+        "name": application.get("name", ""),
+        "username": key,
+        "password": application["password"],
+        "approved_at": datetime.now(timezone.utc).isoformat(),
+    }
+    del applications[key]
     return ""
 
 
 def reject_citizen(username: str) -> str:
-    citizens = _citizens()
-    citizen = citizens.get(normalize_username(username))
-    if not citizen:
-        return "Citizen not found."
-    citizen["status"] = "rejected"
-    citizen["reviewed_at"] = datetime.now(timezone.utc).isoformat()
+    applications = _applications()
+    application = applications.get(normalize_username(username))
+    if not application or application.get("status") != "pending":
+        return "Application not found."
+    application["status"] = "rejected"
+    application["reviewed_at"] = datetime.now(timezone.utc).isoformat()
     return ""

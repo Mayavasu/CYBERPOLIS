@@ -417,7 +417,7 @@ DISTRICTS: List[District] = [
     ),
     District(
         id="airways",
-        name="Cyberpolis Airways",
+        name="Technopolis Airways",
         blurb="Lifts, shuttles, and sky lanes linking every district.",
         tone="Runway glow, departure boards, wind over the platform.",
         x=88,
